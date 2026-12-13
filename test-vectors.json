@@ -1,0 +1,379 @@
+{
+  "spec": "draft-miller-jmap-authresults-00",
+  "vectors": [
+    {
+      "id": "norm-01-rfc8601-lossy-dmarc",
+      "kind": "ingestion",
+      "category": "normal_operation",
+      "section": "4.4, 5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "envelopeMailFromIsNull": false,
+        "raw": "Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=bounce@sender.example; dkim=pass header.d=sender.example header.s=s1; dmarc=pass policy.dmarc=quarantine header.from=sender.example\r\nFrom: Jackie Chan <jackiechan@sender.example>\r\n\r\nHello\r\n"
+      },
+      "expected": {
+        "authservId": "mx.example.net",
+        "evaluatedAt": null,
+        "headerFrom": "sender.example",
+        "spf": {
+          "result": "pass",
+          "scope": "mailfrom",
+          "domain": "sender.example",
+          "aligned": null
+        },
+        "dkim": [
+          {
+            "result": "pass",
+            "domain": "sender.example",
+            "selector": "s1",
+            "aligned": null
+          }
+        ],
+        "dmarc": {
+          "result": "pass",
+          "policy": "quarantine"
+        }
+      }
+    },
+    {
+      "id": "norm-02-received-timestamp-fallback",
+      "kind": "ingestion",
+      "category": "normal_operation",
+      "section": "4.1",
+      "requirement": "MAY",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "envelopeMailFromIsNull": false,
+        "raw": "Received: from mail.sender.example by mx.example.net; Sun, 13 Dec 2026 12:00:00 +0000\r\nAuthentication-Results: mx.example.net; spf=pass smtp.mailfrom=bounce@sender.example\r\nFrom: Jackie Chan <jackiechan@sender.example>\r\n\r\nHello\r\n"
+      },
+      "expected": {
+        "authservId": "mx.example.net",
+        "evaluatedAt": "2026-12-13T12:00:00Z",
+        "headerFrom": "sender.example",
+        "spf": {
+          "result": "pass",
+          "scope": "mailfrom",
+          "domain": "sender.example",
+          "aligned": null
+        },
+        "dkim": null,
+        "dmarc": null
+      }
+    },
+    {
+      "id": "norm-03-evaluatedat-tiebreaker",
+      "kind": "ingestion",
+      "category": "normal_operation",
+      "section": "5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net",
+          "dkim-milter.example.net",
+          "dmarc-gw.example.net"
+        ],
+        "envelopeMailFromIsNull": false,
+        "raw": "Received: from mail.sender.example by mx.example.net; Sun, 13 Dec 2026 12:00:00 +0000\r\nReceived: from mx.example.net by dkim-milter.example.net; Sun, 13 Dec 2026 12:00:05 +0000\r\nAuthentication-Results: mx.example.net; spf=pass smtp.mailfrom=sender.example\r\nAuthentication-Results: dkim-milter.example.net; dkim=pass header.d=sender.example header.s=s1\r\nAuthentication-Results: dmarc-gw.example.net; dmarc=pass policy.dmarc=reject header.from=sender.example\r\nFrom: jackiechan@sender.example\r\n\r\nHi\r\n"
+      },
+      "expected": {
+        "authservId": "dmarc-gw.example.net",
+        "evaluatedAt": "2026-12-13T12:00:05Z",
+        "headerFrom": "sender.example",
+        "spf": {
+          "result": "pass",
+          "scope": "mailfrom",
+          "domain": "sender.example",
+          "aligned": null
+        },
+        "dkim": [
+          {
+            "result": "pass",
+            "domain": "sender.example",
+            "selector": "s1",
+            "aligned": null
+          }
+        ],
+        "dmarc": {
+          "result": "pass",
+          "policy": "reject"
+        }
+      }
+    },
+    {
+      "id": "null-01-untrusted-header-only",
+      "kind": "ingestion",
+      "category": "explicit_null",
+      "section": "5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "raw": "Authentication-Results: untrusted.example; spf=pass smtp.mailfrom=sender.example\r\nFrom: a@sender.example\r\n\r\nHi\r\n"
+      },
+      "expected": null
+    },
+    {
+      "id": "from-01-multiple-from-headers",
+      "kind": "ingestion",
+      "category": "multiple_author_domains",
+      "section": "2, 4.1",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "raw": "Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=m\u00fcnchen.example.\r\nFrom: a@xn--mnchen-3ya.example\r\nFrom: b@xn--mnchen-3ya.example\r\n\r\nHi\r\n"
+      },
+      "expected": {
+        "authservId": "mx.example.net",
+        "evaluatedAt": null,
+        "headerFrom": null,
+        "spf": {
+          "result": "pass",
+          "scope": "mailfrom",
+          "domain": "xn--mnchen-3ya.example",
+          "aligned": null
+        },
+        "dkim": null,
+        "dmarc": null
+      }
+    },
+    {
+      "id": "edge-01-spf-mailfrom-precedence-and-dkim-header-i",
+      "kind": "ingestion",
+      "category": "spf_dmarc_edge_cases",
+      "section": "4.2, 4.3, 5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net",
+          "dkim-milter.example.net",
+          "dmarc-gw.example.net"
+        ],
+        "envelopeMailFromIsNull": false,
+        "raw": "Authentication-Results: mx.example.net; spf=pass smtp.helo=mta.sender.example; spf=fail smtp.mailfrom=sender.example\r\nAuthentication-Results: dkim-milter.example.net; dkim=pass header.i=@sub.sender.example\r\nAuthentication-Results: dmarc-gw.example.net; dmarc=pass header.from=sender.example\r\nFrom: jackiechan@sender.example\r\n\r\nHi\r\n"
+      },
+      "expected": {
+        "authservId": "dmarc-gw.example.net",
+        "evaluatedAt": null,
+        "headerFrom": "sender.example",
+        "spf": {
+          "result": "fail",
+          "scope": "mailfrom",
+          "domain": "sender.example",
+          "aligned": null
+        },
+        "dkim": [
+          {
+            "result": "pass",
+            "domain": null,
+            "selector": null,
+            "aligned": null
+          }
+        ],
+        "dmarc": {
+          "result": "pass",
+          "policy": null
+        }
+      }
+    },
+    {
+      "id": "conflict-01-dkim-disagreement-collapses-to-null",
+      "kind": "ingestion",
+      "category": "contradictory_input",
+      "section": "5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net",
+          "dmarc-gw.example.net"
+        ],
+        "raw": "Authentication-Results: dmarc-gw.example.net; dkim=pass header.d=orig.example header.s=k1\r\nAuthentication-Results: mx.example.net; dkim=fail header.d=orig.example header.s=k1\r\nFrom: jackiechan@orig.example\r\n\r\nHi\r\n"
+      },
+      "expected": null
+    },
+    {
+      "id": "conflict-02-dkim-unreconcilable-missing-selector",
+      "kind": "ingestion",
+      "category": "contradictory_input",
+      "section": "5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net",
+          "dkim-milter.example.net"
+        ],
+        "raw": "Authentication-Results: mx.example.net; dkim=pass header.d=sender.example\r\nAuthentication-Results: dkim-milter.example.net; dkim=pass header.d=sender.example\r\nFrom: jackiechan@sender.example\r\n\r\nHi\r\n"
+      },
+      "expected": null
+    },
+    {
+      "id": "conflict-03-dkim-duplicate-domain-selector",
+      "kind": "ingestion",
+      "category": "contradictory_input",
+      "section": "5",
+      "requirement": "MUST",
+      "input": {
+        "trustedAuthservIds": [
+          "mx.example.net",
+          "dkim-milter.example.net"
+        ],
+        "raw": "Authentication-Results: mx.example.net; dkim=pass header.d=sender.example header.s=s1; dkim=pass header.d=sender.example header.s=s1\r\nAuthentication-Results: dkim-milter.example.net; dkim=pass header.d=sender.example header.s=s1; dkim=pass header.d=sender.example header.s=s1\r\nFrom: jackiechan@sender.example\r\n\r\nHi\r\n"
+      },
+      "expected": null
+    },
+    {
+      "id": "compat-01-omitted-without-capability-or-property",
+      "kind": "jmap_method",
+      "category": "backward_compatibility",
+      "section": "3, 6",
+      "requirement": "MUST",
+      "input": {
+        "initialState": {
+          "accounts": {
+            "a1": {
+              "m1": {
+                "id": "m1",
+                "authenticationResults": {
+                  "authservId": "mx.example.net",
+                  "evaluatedAt": "2026-12-13T12:00:00Z",
+                  "headerFrom": "example.com",
+                  "spf": {
+                    "result": "pass",
+                    "scope": "mailfrom",
+                    "domain": "example.com",
+                    "aligned": null
+                  },
+                  "dkim": null,
+                  "dmarc": null
+                }
+              }
+            }
+          }
+        },
+        "using": [
+          "urn:ietf:params:jmap:core",
+          "urn:ietf:params:jmap:mail"
+        ],
+        "methodCall": [
+          "Email/get",
+          {
+            "accountId": "a1",
+            "ids": [
+              "m1"
+            ],
+            "properties": [
+              "id",
+              "authenticationResults"
+            ]
+          },
+          "g1"
+        ]
+      },
+      "expected": {
+        "list": [
+          {
+            "id": "m1"
+          }
+        ],
+        "propertyPresent": false
+      }
+    },
+    {
+      "id": "mut-01-reject-json-pointer-patch",
+      "kind": "jmap_method",
+      "category": "invalid_input",
+      "section": "6",
+      "requirement": "MUST",
+      "input": {
+        "initialState": {
+          "accounts": {
+            "a1": {
+              "m1": {
+                "id": "m1",
+                "authenticationResults": {
+                  "authservId": "mx.example.net",
+                  "evaluatedAt": "2026-12-13T12:00:00Z",
+                  "headerFrom": "example.com",
+                  "spf": {
+                    "result": "fail",
+                    "scope": "mailfrom",
+                    "domain": "example.com",
+                    "aligned": null
+                  },
+                  "dkim": null,
+                  "dmarc": null
+                }
+              }
+            }
+          }
+        },
+        "using": [
+          "urn:ietf:params:jmap:core",
+          "urn:ietf:params:jmap:mail",
+          "https://example.com/jmap/authresults"
+        ],
+        "methodCall": [
+          "Email/set",
+          {
+            "accountId": "a1",
+            "update": {
+              "m1": {
+                "authenticationResults/spf/result": "pass"
+              }
+            }
+          },
+          "s1"
+        ]
+      },
+      "expected": {
+        "notUpdated": {
+          "m1": {
+            "type": "invalidProperties",
+            "properties": [
+              "authenticationResults/spf/result"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "trust-01-forged-authserv-jmap-submission",
+      "kind": "submission_trust",
+      "category": "trust_boundary",
+      "section": "5, 8",
+      "requirement": "MUST",
+      "input": {
+        "submissionPath": "jmap_EmailSubmission_set",
+        "headerOrigin": "authenticated_submitting_user",
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "raw": "Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=attacker.example; dkim=pass header.d=attacker.example; dmarc=pass header.from=attacker.example\r\nFrom: ceo@example.org\r\n\r\nHello\r\n"
+      },
+      "expected": null
+    },
+    {
+      "id": "trust-02-forged-authserv-smtp-submission",
+      "kind": "submission_trust",
+      "category": "trust_boundary",
+      "section": "5, 8",
+      "requirement": "MUST",
+      "input": {
+        "submissionPath": "authenticated_smtp_submission_587",
+        "headerOrigin": "authenticated_submitting_user",
+        "trustedAuthservIds": [
+          "mx.example.net"
+        ],
+        "raw": "Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=attacker.example; dkim=pass header.d=attacker.example; dmarc=pass header.from=attacker.example\r\nFrom: ceo@example.org\r\n\r\nHello\r\n"
+      },
+      "expected": null
+    }
+  ]
+}
